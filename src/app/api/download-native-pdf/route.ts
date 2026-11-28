@@ -35,13 +35,6 @@ function resolveBaseUrl(req: NextRequest): string {
   return `${proto}://${host}`;
 }
 
-/** اسم ملف التنزيل: نوع النموذج + رمز الإجازة (ASCII آمن) */
-function safeFileName(leaveId: string, type: string): string {
-  const typePart = String(type || "report").replace(/[^a-zA-Z0-9_-]/g, "");
-  const idPart = String(leaveId).replace(/[^a-zA-Z0-9_-]/g, "") || "report";
-  return `${typePart}-${idPart}.pdf`;
-}
-
 /** حاوية Chromium واحدة معاد استخدامها عبر الطلبات (توفّر cold start) */
 let _browser: import("puppeteer-core").Browser | null = null;
 
@@ -120,7 +113,9 @@ export async function POST(req: NextRequest) {
 
     await page.close();
 
-    const fileName = safeFileName(leaveId, body.type);
+    // اسم التنزيل ثابت بطلب المستخدم: sickleave.pdf — والترويسة attachment
+    // تجبر المتصفح على التنزيل إلى مجلد التنزيلات بدل فتح الملف
+    const fileName = "sickleave.pdf";
     const size = typeof pdf.length === "number" ? pdf.length : (pdf as Uint8Array).byteLength;
     return new NextResponse(Buffer.from(pdf) as unknown as BodyInit, {
       status: 200,

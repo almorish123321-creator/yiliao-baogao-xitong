@@ -747,47 +747,24 @@ export default function Home() {
         }
         throw new Error(msg);
       }
-      // اسم الملف من ترويسة Content-Disposition أو رمز الإجازة المحسوب
-      const cd = resp.headers.get("Content-Disposition") || "";
-      const m = cd.match(/filename="?([^";]+)"?/);
-      const fileName = m?.[1] || `report-${dlCode}.pdf`;
+      // اسم الملف ثابت بطلب المستخدم: sickleave.pdf — يُحفظ مباشرة في
+      // مجلد التنزيلات (ولا يُفتح في تبويب على أي منصة)
+      const fileName = "sickleave.pdf";
       const url = URL.createObjectURL(blob);
-      // متصفحات الجوال (iOS Safari وأندرويد القديم) تتجاهل خاصية download
-      // على blob — نفتح الـ PDF في تبويب جديد حفظاً للمستخدم من فقدان
-      // الصفحة، ومن هناك يحفظه بزر المشاركة/التنزيل.
-      const isMobile =
-        /iP(hone|ad|od)|Android|Mobile/i.test(navigator.userAgent);
-      if (isMobile) {
-        const w = window.open(url, "_blank");
-        if (!w) {
-          // حاجب نوافذ — نرجع للطريقة القياسية
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = fileName;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-        }
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        toast({
-          title: "تم تجهيز PDF بنجاح",
-          description: isMobile
-            ? "فُتح التقرير في تبويب جديد — احفظه من قائمة المشاركة/التنزيل."
-            : `حُفظ الملف باسم ${fileName} بنفس تنسيق المستودع الأصلي.`,
-        });
-      } else {
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        toast({
-          title: "تم تنزيل PDF بنجاح",
-          description: `حُفظ الملف باسم ${fileName} بنفس تنسيق المستودع الأصلي.`,
-        });
-      }
+      // التنزيل المباشر دائماً عبر رابط blob مع خاصية download — تدعمها
+      // جميع المتصفحات الحديثة بما فيها iOS Safari 13+ وأندرويد، فيحفظ
+      // الملف في مجلد التنزيلات دون فتحه
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toast({
+        title: "تم تنزيل PDF بنجاح",
+        description: `حُفظ الملف في مجلد التنزيلات باسم ${fileName}.`,
+      });
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : "فشل تنزيل PDF";
       toast({ title: "فشل تنزيل PDF", description: message, variant: "destructive" });
