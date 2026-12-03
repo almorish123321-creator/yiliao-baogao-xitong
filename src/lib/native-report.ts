@@ -135,7 +135,9 @@ export interface NativeReportData {
 // دوال التواريخ والوقت — منقول حرفياً من app.js (1944-2021)
 // ============================================================
 
-/** التاريخ الهجري بصيغة DD-MM-YYYY — نفس تقويم المستودع (en-GB-u-ca-islamic) */
+/** التاريخ الهجري بصيغة DD-MM-YYYY — تقويم أم القرى الرسمي السعودي (islamic-umalqura).
+ *  ملاحظة: التقويم العام ca-islamic في ICU يسبق أم القرى بيوم في كثير من
+ *  التواريخ (مثال: 2026-11-30 يظهر 21 بدل 20) — لهذا نثبت umalqura صراحةً */
 export function getHijriDate(dateString: string): string {
   if (!dateString) return "";
   try {
@@ -144,7 +146,7 @@ export function getHijriDate(dateString: string): string {
       ? `${dateString}T12:00:00Z`
       : dateString;
     const date = new Date(iso);
-    const parts = new Intl.DateTimeFormat("en-GB-u-ca-islamic", {
+    const parts = new Intl.DateTimeFormat("en-GB-u-ca-islamic-umalqura", {
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
