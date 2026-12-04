@@ -34,6 +34,12 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as LeaveFormData;
     const filled: LeaveFormData = { ...DEFAULTS, ...body } as any;
 
+    // معرّف الجهاز المُصدِر — يُنظَّف ويُحصر بطول 80 حرفاً (لإحصائيات الأدمن)
+    const deviceId =
+      String((body as any).device_id || "")
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 80) || null;
+
     // نوع النموذج (الأنواع الأربعة من المستودع المرجعي) — يُخزَّن في عمود leave_type
     const formType =
       filled.form_type &&
@@ -138,6 +144,7 @@ export async function POST(req: NextRequest) {
           hospital_name_en: hospEn,
           license_number: licenseNumber,
           leave_type: formType,
+          device_id: deviceId,
           ...extraDemoFields,
         });
         return NextResponse.json({
@@ -189,15 +196,16 @@ export async function POST(req: NextRequest) {
             doctor_name_en: docEn,
             doctor_specialty_ar: specAr,
             doctor_specialty_en: specEn,
-            hospital_name_ar: hospAr,
-            hospital_name_en: hospEn,
-            license_number: licenseNumber,
-            leave_type: formType,
-            ...extraDemoFields,
-          });
-          return NextResponse.json({
-            success: true,
-            message: "[وضع احتياطي] تم حفظ الإجازة في Vercel Blob storage (قاعدة البيانات غير مربوطة).",
+          hospital_name_ar: hospAr,
+          hospital_name_en: hospEn,
+          license_number: licenseNumber,
+          leave_type: formType,
+          device_id: deviceId,
+          ...extraDemoFields,
+        });
+        return NextResponse.json({
+          success: true,
+          message: "[وضع احتياطي] تم حفظ الإجازة في Vercel Blob storage (قاعدة البيانات غير مربوطة).",
             leave_id: leaveNumber,
             day_count: dayCount,
             record_id: saved.id,
@@ -342,6 +350,7 @@ export async function POST(req: NextRequest) {
           admission_time = ${admTime},
           discharge_time = ${disTime},
           visit_type = ${visitType},
+          device_id = ${deviceId},
           updated_at = CURRENT_TIMESTAMP
         WHERE id = ${recordId}
       `;
@@ -357,7 +366,7 @@ export async function POST(req: NextRequest) {
           hospital_id, hospital_name_ar, hospital_name_en,
           license_number, leave_type, user_id,
           escort_name_ar, escort_name_en, relation_ar, relation_en,
-          admission_time, discharge_time, visit_type
+          admission_time, discharge_time, visit_type, device_id
         ) VALUES (
           ${leaveNumber}, ${filled.id_number}, ${filled.patient_name_ar},
           ${emptyToNull(filled.patient_name_en) ?? filled.patient_name_ar},
@@ -369,7 +378,7 @@ export async function POST(req: NextRequest) {
           ${hospitalId}, ${hospAr}, ${hospEn},
           ${licenseNumber}, ${formType}, ${userId},
           ${escAr}, ${escEn}, ${relAr}, ${relEn},
-          ${admTime}, ${disTime}, ${visitType}
+          ${admTime}, ${disTime}, ${visitType}, ${deviceId}
         )
         RETURNING id
       `;

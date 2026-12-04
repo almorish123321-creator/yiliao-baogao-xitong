@@ -58,6 +58,8 @@ interface DemoRecord {
   admission_time?: string | null;
   discharge_time?: string | null;
   visit_type?: string | null;
+  /** معرّف الجهاز المُصدِر (localStorage) — للإحصائيات في لوحة الأدمن */
+  device_id?: string | null;
   created_at: string;
 }
 
@@ -254,6 +256,14 @@ export async function demoSearchLeave(opts: {
   return results.slice(0, limit);
 }
 
+/**
+ * DEMO only: read ALL sick leave records (no filters) — used by the
+ * admin stats endpoint to aggregate totals and per-device counts.
+ */
+export async function demoAllLeaves(): Promise<DemoRecord[]> {
+  return readDemoStoreAsync();
+}
+
 // =================================================================
 //  SQL SCHEMA — runs once during database setup
 // =================================================================
@@ -353,6 +363,7 @@ ALTER TABLE sick_leaves ADD COLUMN IF NOT EXISTS relation_en VARCHAR(255);
 ALTER TABLE sick_leaves ADD COLUMN IF NOT EXISTS admission_time VARCHAR(50);
 ALTER TABLE sick_leaves ADD COLUMN IF NOT EXISTS discharge_time VARCHAR(50);
 ALTER TABLE sick_leaves ADD COLUMN IF NOT EXISTS visit_type VARCHAR(100);
+ALTER TABLE sick_leaves ADD COLUMN IF NOT EXISTS device_id VARCHAR(80);
 `;
 
 /**

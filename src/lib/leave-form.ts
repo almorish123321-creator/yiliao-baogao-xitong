@@ -123,6 +123,8 @@ export interface LeaveFormData {
   file_dates_enabled?: boolean;
   file_admission_date?: string;
   file_discharge_date?: string;
+  /** معرّف الجهاز — يُنشأ في المتصفح مرة واحدة ويُخزَّن مع كل إصدار (للوحة الأدمن) */
+  device_id?: string;
 }
 
 export const EMPTY_FORM: LeaveFormData = {

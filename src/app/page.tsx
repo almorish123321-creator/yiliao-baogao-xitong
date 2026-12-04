@@ -89,6 +89,27 @@ interface ActionState {
 
 const INITIAL_ACTION: ActionState = { pdf: "idle", upload: "idle" };
 
+// =============================================================
+//  معرّف الجهاز — يُنشأ مرة واحدة لكل جهاز ويُخزَّن في localStorage
+//  ويُرسَل مع كل إصدار لتجميع إحصائيات الأجهزة في لوحة الأدمن
+// =============================================================
+function getDeviceId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    let id = window.localStorage.getItem("sld_device_id");
+    if (!id) {
+      id =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.localStorage.setItem("sld_device_id", id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
 // =================================================================
 //  Utility: convert a database record back into form data
 // =================================================================
@@ -606,7 +627,7 @@ export default function Home() {
         const resp = await fetch("/api/upload-leave", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...formData, leave_id: capturedLeaveId }),
+          body: JSON.stringify({ ...formData, leave_id: capturedLeaveId, device_id: getDeviceId() }),
         });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok || !data.success) {
@@ -831,7 +852,7 @@ export default function Home() {
         const resp = await fetch("/api/upload-leave", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...formData, leave_id: capturedLeaveId, issue_date: computed.issueDateVal }),
+          body: JSON.stringify({ ...formData, leave_id: capturedLeaveId, issue_date: computed.issueDateVal, device_id: getDeviceId() }),
         });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok || !data.success) {
