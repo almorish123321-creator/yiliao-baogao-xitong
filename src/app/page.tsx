@@ -694,6 +694,7 @@ export default function Home() {
       patient_name_en: formData.patient_name_en,
       national_id: formData.id_number,
       nationality: formData.nationality_ar,
+      nationality_en: formData.nationality_en || "",
       employer: formData.employer_ar,
       escort_name_ar: formData.escort_name_ar || "",
       escort_name_en: formData.escort_name_en || "",

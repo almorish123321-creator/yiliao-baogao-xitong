@@ -18,6 +18,23 @@
  */
 
 import { NATIONALITY_MAP } from "./nationality-map";
+
+/** بحث الجنسية في الخريطة مع تسوية الصيغ الشائعة:
+ *  أولاً المطابقة الحرفية، ثم إزالة التعريف "ال"، ثم تحويل المذكر↔المؤنث
+ *  (مثال: "سعودي" → "سعودية" → Saudi Arabian) — حتى لا يظهر نص عربي
+ *  في العمود الإنجليزي عند عدم وجود الصيغة حرفياً في الخريطة */
+function lookupNationalityEn(ar: string): string {
+  const v = (ar || "").trim();
+  if (!v) return "";
+  if (NATIONALITY_MAP[v]) return NATIONALITY_MAP[v];
+  if (v.startsWith("ال") && NATIONALITY_MAP[v.slice(2)])
+    return NATIONALITY_MAP[v.slice(2)];
+  if (v.endsWith("ي") && NATIONALITY_MAP[`${v.slice(0, -1)}ية`])
+    return NATIONALITY_MAP[`${v.slice(0, -1)}ية`];
+  if (v.endsWith("ية") && NATIONALITY_MAP[`${v.slice(0, -2)}ي`])
+    return NATIONALITY_MAP[`${v.slice(0, -2)}ي`];
+  return "";
+}
 import { calculateDays, toISODate } from "./parser";
 
 // ============================================================
@@ -38,6 +55,7 @@ export interface NativeReportInput {
   patient_name_en: string;
   national_id: string;
   nationality: string; // الجنسية بالعربي (كما في حقل المستودع الواحد)
+  nationality_en?: string; // الجنسية بالإنجليزي من النموذج — تُفضَّل على الخريطة
   employer: string;
 
   // بيانات المرافق (لنوعي المرافقة ومشهد مراجعة لمرافق)
@@ -345,8 +363,11 @@ export function buildNativeReportData(
   const pNameEn = input.patient_name_en || "";
   const idNum = input.national_id || "";
   const nationalityAr = input.nationality || "";
-  // نفس خريطة الجنسيات الحرفية من المستودع
-  const nationalityEn = NATIONALITY_MAP[nationalityAr] || nationalityAr;
+  // الجنسية بالإنجليزي — الأولوية لقيمة النموذج الصريحة (nationality_en)،
+  // ثم خريطة الجنسيات مع محاولات تسوية الصيغ (التعريف "ال"، والمذكر/المؤنث)،
+  // وأخيراً النص العربي نفسه كحل أخير فقط
+  const nationalityEn =
+    (input.nationality_en || "").trim() || lookupNationalityEn(nationalityAr) || nationalityAr;
   const employer = input.employer || "";
 
   const hospAr = input.hospital_ar || "";
