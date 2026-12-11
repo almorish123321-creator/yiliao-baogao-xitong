@@ -20,7 +20,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { generateSickLeavePDF, type PatientData, type HospitalData } from "@/lib/pdf-generator";
 import { calculateDays, generateLeaveId, normalizeDateToDDMMYYYY, toISODate } from "@/lib/parser";
 import { DEFAULTS, type LeaveFormData } from "@/lib/leave-form";
-import { hasValidAccessKey } from "@/lib/access";
+import { hasValidAccessKey } from "@/lib/access-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

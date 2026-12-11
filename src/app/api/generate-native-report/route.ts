@@ -20,7 +20,7 @@ import {
   type NativeReportInput,
 } from "@/lib/native-report";
 import { buildServerNativeReport } from "@/lib/native-report-server";
-import { hasValidAccessKey } from "@/lib/access";
+import { hasValidAccessKey } from "@/lib/access-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

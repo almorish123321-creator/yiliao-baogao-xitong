@@ -5,7 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { hasValidAccessKey } from "@/lib/access";
+import { hasValidAccessKey } from "@/lib/access-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

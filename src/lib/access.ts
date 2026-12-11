@@ -75,15 +75,6 @@ export function accessCookieOptions(maxAgeSec: number) {
   };
 }
 
-/** التحقق الكامل (Node فقط): توقيع + سجل حي غير ملغى وغير منتهٍ */
-export async function hasValidAccessKey(req: NextRequest): Promise<boolean> {
-  const raw = getAccessCookie(req);
-  if (!raw) return false;
-  const v = await verifyAccessCookie(raw);
-  if (!v) return false;
-  const { listAccessKeys } = await import("./db");
-  const key = (await listAccessKeys()).find((k) => k.id === v.id);
-  if (!key || key.revoked) return false;
-  if (!key.expires_at || new Date(key.expires_at).getTime() < Date.now()) return false;
-  return true;
-}
+// ملاحظة: التحقق المخزني الكامل (إلغاء/انتهاء من المخزن) موجود في
+// src/lib/access-server.ts — وحدة Node فقط، لا تُستورد هنا حتى لا تسحب
+// وحدات fs/Blob إلى حزمة Edge middleware عند البناء.
