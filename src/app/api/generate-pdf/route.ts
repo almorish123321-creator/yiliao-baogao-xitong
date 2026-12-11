@@ -20,6 +20,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { generateSickLeavePDF, type PatientData, type HospitalData } from "@/lib/pdf-generator";
 import { calculateDays, generateLeaveId, normalizeDateToDDMMYYYY, toISODate } from "@/lib/parser";
 import { DEFAULTS, type LeaveFormData } from "@/lib/leave-form";
+import { hasValidAccessKey } from "@/lib/access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -114,6 +115,12 @@ export function buildApiPayload(data: LeaveFormData): ApiPayload {
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await hasValidAccessKey(req))) {
+    return NextResponse.json(
+      { success: false, message: "غير مصرح — الموقع يتطلب كلمة سر" },
+      { status: 401 },
+    );
+  }
   try {
     const body = (await req.json()) as LeaveFormData;
     const payload = buildApiPayload(body);

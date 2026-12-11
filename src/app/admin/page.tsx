@@ -32,12 +32,30 @@ interface Stats {
   recent: RecentRow[];
   daily: DailyRow[];
 }
+interface KeyRow {
+  id: string;
+  mask: string;
+  label: string;
+  duration_months: number;
+  device: string | null;
+  activated_at: string | null;
+  expires_at: string | null;
+  status: string;
+  created_at: string;
+}
 
 const TYPE_LABELS: Record<string, string> = {
   sickleave: "إجازة مرضية",
   companion: "مرافقة مريض",
   companion_review: "مشهد مراجعة",
   visit_review: "مراجعة زيارة",
+};
+
+const KEY_STATUS_LABELS: Record<string, { text: string; cls: string }> = {
+  pending: { text: "لم تُفعّل بعد", cls: "bg-amber-100 text-amber-700" },
+  active: { text: "نشطة", cls: "bg-emerald-100 text-emerald-700" },
+  expired: { text: "منتهية", cls: "bg-gray-100 text-gray-500" },
+  revoked: { text: "ملغاة", cls: "bg-red-100 text-red-600" },
 };
 
 const fmtDateTime = new Intl.DateTimeFormat("ar-SA-u-nu-latn", {
@@ -60,6 +78,14 @@ export default function AdminPage() {
   const [busy, setBusy] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
 
+  // ===== كلمات سر المستخدمين =====
+  const [keys, setKeys] = useState<KeyRow[]>([]);
+  const [keyDuration, setKeyDuration] = useState(1);
+  const [keyLabel, setKeyLabel] = useState("");
+  const [issuedPassword, setIssuedPassword] = useState("");
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
   const loadStats = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch("/api/admin/stats", { cache: "no-store" });
@@ -81,6 +107,66 @@ export default function AdminPage() {
       setChecking(false);
     })();
   }, [loadStats]);
+
+  const loadKeys = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/keys", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success) setKeys(data.keys as KeyRow[]);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  // تحميل كلمات السر عند الدخول
+  useEffect(() => {
+    if (authed) loadKeys();
+  }, [authed, loadKeys]);
+
+  const issueKey = async () => {
+    if (keyBusy) return;
+    setKeyBusy(true);
+    setIssuedPassword("");
+    setCopied(false);
+    try {
+      const res = await fetch("/api/admin/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ duration_months: keyDuration, label: keyLabel }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        setIssuedPassword(data.password);
+        setKeyLabel("");
+        await loadKeys();
+      }
+    } finally {
+      setKeyBusy(false);
+    }
+  };
+
+  const copyPassword = async () => {
+    try {
+      await navigator.clipboard.writeText(issuedPassword);
+      setCopied(true);
+    } catch {
+      /* المتصفح قد يمنع النسخ — الكلمة معروضة للنسخ اليدوي */
+    }
+  };
+
+  const revokeKey = async (id: string) => {
+    try {
+      await fetch("/api/admin/keys/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      await loadKeys();
+    } catch {
+      /* ignore */
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -312,6 +398,127 @@ export default function AdminPage() {
             {!stats?.daily.length && (
               <p className="text-center text-gray-400 py-4">لا توجد إصدارات بعد</p>
             )}
+          </div>
+        </div>
+
+        {/* ===== إدارة كلمات سر المستخدمين ===== */}
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm mb-8 overflow-hidden">
+          <div className="px-5 py-4 border-b border-gray-200">
+            <h2 className="font-bold text-gray-900">كلمات سر المستخدمين — دخول لوحة الإدخال</h2>
+            <p className="text-xs text-gray-400 mt-1">
+              كل كلمة تعمل على جهاز واحد فقط، وتبدأ مدتها من أول استخدام
+            </p>
+          </div>
+
+          {/* نموذج الإصدار */}
+          <div className="px-5 py-4 flex flex-wrap items-end gap-3 border-b border-gray-100">
+            <div>
+              <label className="block text-xs text-gray-500 mb-1">المدة</label>
+              <select
+                value={keyDuration}
+                onChange={(e) => setKeyDuration(Number(e.target.value))}
+                className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
+              >
+                <option value={1}>شهر واحد</option>
+                <option value={2}>شهرين</option>
+                <option value={3}>ثلاثة أشهر</option>
+              </select>
+            </div>
+            <div className="flex-1 min-w-[180px]">
+              <label className="block text-xs text-gray-500 mb-1">وصف (اختياري — اسم المستخدم مثلاً)</label>
+              <input
+                value={keyLabel}
+                onChange={(e) => setKeyLabel(e.target.value)}
+                placeholder="مثال: صيدلية الحي الشرقي"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
+              />
+            </div>
+            <button
+              onClick={issueKey}
+              disabled={keyBusy}
+              className="rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold px-5 py-2"
+            >
+              {keyBusy ? "جارٍ الإصدار…" : "إصدار كلمة سر"}
+            </button>
+          </div>
+
+          {/* الكلمة الصادرة — تظهر مرة واحدة فقط */}
+          {issuedPassword && (
+            <div className="mx-5 my-4 rounded-xl border-2 border-emerald-300 bg-emerald-50 p-4">
+              <p className="text-sm text-emerald-800 font-semibold mb-2">
+                كلمة السر الجديدة — انسخها الآن، لن تظهر مرة أخرى:
+              </p>
+              <div className="flex items-center gap-3 flex-wrap">
+                <code className="text-2xl font-mono font-bold tracking-widest text-gray-900">
+                  {issuedPassword}
+                </code>
+                <button
+                  onClick={copyPassword}
+                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium px-4 py-1.5"
+                >
+                  {copied ? "تم النسخ ✓" : "نسخ"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* جدول الكلمات */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-gray-50 text-gray-500">
+                  <th className="text-right px-5 py-3 font-medium">الكلمة</th>
+                  <th className="text-right px-5 py-3 font-medium">الوصف</th>
+                  <th className="text-right px-5 py-3 font-medium">المدة</th>
+                  <th className="text-right px-5 py-3 font-medium">الحالة</th>
+                  <th className="text-right px-5 py-3 font-medium">الجهاز</th>
+                  <th className="text-right px-5 py-3 font-medium">الانتهاء</th>
+                  <th className="text-right px-5 py-3 font-medium"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {keys.map((k) => {
+                  const st = KEY_STATUS_LABELS[k.status] || KEY_STATUS_LABELS.expired;
+                  return (
+                    <tr key={k.id} className="border-t border-gray-100">
+                      <td className="px-5 py-3 font-mono text-gray-800">{k.mask}</td>
+                      <td className="px-5 py-3 text-gray-700">{k.label || "—"}</td>
+                      <td className="px-5 py-3 text-gray-600">
+                        {k.duration_months === 1 ? "شهر" : k.duration_months === 2 ? "شهرين" : "ثلاثة أشهر"}
+                      </td>
+                      <td className="px-5 py-3">
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${st.cls}`}>
+                          {st.text}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 font-mono text-gray-600" title="أول جهاز استخدم الكلمة">
+                        {k.device || "—"}
+                      </td>
+                      <td className="px-5 py-3 text-gray-600">
+                        {k.expires_at ? fmt(k.expires_at) : "عند التفعيل"}
+                      </td>
+                      <td className="px-5 py-3">
+                        {k.status !== "revoked" && (
+                          <button
+                            onClick={() => revokeKey(k.id)}
+                            className="rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-medium px-3 py-1.5"
+                          >
+                            إلغاء
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!keys.length && (
+                  <tr>
+                    <td colSpan={7} className="px-5 py-6 text-center text-gray-400">
+                      لم تُصدر أي كلمة سر بعد
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

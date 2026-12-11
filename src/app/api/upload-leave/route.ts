@@ -25,11 +25,18 @@ import {
   isDemoMode,
   demoUpsertLeave,
 } from "@/lib/db";
+import { hasValidAccessKey } from "@/lib/access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  if (!(await hasValidAccessKey(req))) {
+    return NextResponse.json(
+      { success: false, message: "غير مصرح — الموقع يتطلب كلمة سر" },
+      { status: 401 },
+    );
+  }
   try {
     const body = (await req.json()) as LeaveFormData;
     const filled: LeaveFormData = { ...DEFAULTS, ...body } as any;

@@ -20,6 +20,7 @@ import {
   type NativeReportInput,
 } from "@/lib/native-report";
 import { buildServerNativeReport } from "@/lib/native-report-server";
+import { hasValidAccessKey } from "@/lib/access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,12 @@ function resolveBaseUrl(req: NextRequest): string {
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await hasValidAccessKey(req))) {
+    return NextResponse.json(
+      { success: false, message: "غير مصرح — الموقع يتطلب كلمة سر" },
+      { status: 401 },
+    );
+  }
   try {
     const body = (await req.json()) as NativeReportInput;
     if (!body || !body.type) {

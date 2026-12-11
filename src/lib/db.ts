@@ -265,6 +265,98 @@ export async function demoAllLeaves(): Promise<DemoRecord[]> {
 }
 
 // =================================================================
+//  Access keys store — كلمات سر دخول لوحة الإدخال (صادر من الأدمن)
+//  تخزين مستقل عن سجلات الإجازات: Blob على Vercel، ملف JSON محلياً.
+//  ملاحظة: يعمل في الوضعين DEMO و Postgres-alike لأنه مخزن مستقل.
+// =================================================================
+
+export interface AccessKeyRecord {
+  id: string; // k_ + 12 hex
+  password_hash: string; // SHA-256 hex — لا تُخزَّن الكلمة صريحة أبداً
+  password_mask: string; // أول حرفين للتعريف في جدول الأدمن
+  label: string; // وصف اختياري من الأدمن (اسم المستخدم مثلاً)
+  duration_months: number; // 1 | 2 | 3
+  device_id: string | null; // يُربط بأول جهاز يدخل به — جهاز واحد فقط
+  activated_at: string | null; // أول دخول ناجح
+  expires_at: string | null; // تُحسب عند أول تفعيل (activated_at + المدة)
+  revoked: boolean; // إلغاء يدوي من الأدمن
+  created_at: string;
+}
+
+const KEYS_PREFIX = "access-keys/";
+const KEYS_FILE = IS_VERCEL
+  ? "/tmp/.access-keys.json"
+  : path.join(process.cwd(), ".access-keys.json");
+
+function readKeysFileSync(): AccessKeyRecord[] {
+  try {
+    if (fs.existsSync(KEYS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(KEYS_FILE, "utf-8"));
+      if (Array.isArray(parsed)) return parsed as AccessKeyRecord[];
+    }
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+/** قراءة كل كلمات السر (مع إزالة النسخ المتقادمة في Blob كما في المخزن الرئيسي) */
+export async function listAccessKeys(): Promise<AccessKeyRecord[]> {
+  if (!IS_VERCEL) return readKeysFileSync();
+  try {
+    const { blobs } = await list({ prefix: KEYS_PREFIX, limit: 1000 });
+    const sorted = [...blobs].sort(
+      (a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
+    );
+    const latestById = new Map<string, (typeof blobs)[number]>();
+    const supersededUrls: string[] = [];
+    const idRe = /^access-keys\/(k_[a-f0-9]+)(?:-[^.]+)?\.json/;
+    for (const blob of sorted) {
+      const m = idRe.exec(blob.pathname);
+      if (!m) continue;
+      if (!latestById.has(m[1])) latestById.set(m[1], blob);
+      else supersededUrls.push(blob.url);
+    }
+    if (supersededUrls.length) {
+      del(supersededUrls).catch(() => {});
+    }
+    const records: AccessKeyRecord[] = [];
+    for (const blob of latestById.values()) {
+      try {
+        const res = await fetch(blob.downloadUrl || blob.url, { cache: "no-store" });
+        if (res.ok) records.push(JSON.parse(await res.text()) as AccessKeyRecord);
+      } catch {
+        /* skip malformed */
+      }
+    }
+    return records;
+  } catch {
+    return [];
+  }
+}
+
+/** كتابة/تحديث كلمة سر واحدة */
+export async function saveAccessKey(record: AccessKeyRecord): Promise<void> {
+  if (!IS_VERCEL) {
+    const store = readKeysFileSync();
+    const idx = store.findIndex((k) => k.id === record.id);
+    if (idx >= 0) store[idx] = record;
+    else store.push(record);
+    fs.writeFileSync(KEYS_FILE, JSON.stringify(store, null, 2), "utf-8");
+    return;
+  }
+  try {
+    await put(`${KEYS_PREFIX}${record.id}.json`, JSON.stringify(record, null, 2), {
+      access: "public",
+      contentType: "application/json",
+      addRandomSuffix: true,
+    });
+  } catch (e) {
+    console.error("[access-keys] write error:", e);
+  }
+}
+
+// =================================================================
 //  SQL SCHEMA — runs once during database setup
 // =================================================================
 

@@ -16,7 +16,7 @@ export const ADMIN_COOKIE = "sld_admin";
 
 /** كلمة مرور الأدمن — الافتراضي يُستخدم فقط إن لم يُضبط متغير البيئة */
 export function adminPassword(): string {
-  return process.env.ADMIN_PASSWORD || "Seha@Admin-2026";
+  return process.env.ADMIN_PASSWORD || "2000";
 }
 
 /** توكن الجلسة المشتق من كلمة المرور (يتغير تلقائياً عند تغييرها) */
