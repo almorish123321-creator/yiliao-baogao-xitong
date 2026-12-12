@@ -73,14 +73,22 @@ export async function POST(req: NextRequest) {
   }
 
   // التفعيل عند أول دخول: تُثبَّت المدة من هذه اللحظة
+  // التفعيل عند أول دخول: الزمني تُثبَّت مدته من هذه اللحظة،
+  // واشتراك الملفات بلا مدة زمنية (يُستهلك بعدد الملفات الصادرة)
+  const kind = key.kind || "time";
   if (!key.device_id) {
     key.device_id = deviceId;
     key.activated_at = new Date().toISOString();
-    key.expires_at = addMonths(key.activated_at, key.duration_months);
+    if (kind === "time") {
+      key.expires_at = addMonths(key.activated_at, key.duration_months);
+    }
     await saveAccessKey(key);
   }
 
-  const expEpochSec = Math.floor(new Date(key.expires_at!).getTime() / 1000);
+  const expEpochSec =
+    kind === "time" && key.expires_at
+      ? Math.floor(new Date(key.expires_at).getTime() / 1000)
+      : Math.floor(Date.now() / 1000) + 365 * 86400; // الملفات: كوكي سنة — الحصر الفعلي من المخزن
   const remainingSec = Math.max(60, expEpochSec - Math.floor(Date.now() / 1000));
   const res = NextResponse.json({
     success: true,

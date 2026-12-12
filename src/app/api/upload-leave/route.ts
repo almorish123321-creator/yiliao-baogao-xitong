@@ -25,13 +25,19 @@ import {
   isDemoMode,
   demoUpsertLeave,
 } from "@/lib/db";
-import { hasValidAccessKey } from "@/lib/access-server";
+import {
+  getValidAccessKey,
+  fileQuotaExceeded,
+  registerIssuedFile,
+  QUOTA_MESSAGE,
+} from "@/lib/access-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  if (!(await hasValidAccessKey(req))) {
+  const accessKey = await getValidAccessKey(req);
+  if (!accessKey) {
     return NextResponse.json(
       { success: false, message: "غير مصرح — الموقع يتطلب كلمة سر" },
       { status: 401 },
@@ -79,6 +85,16 @@ export async function POST(req: NextRequest) {
             filled.discharge_date_gregorian,
             filled.hospital_type,
           );
+
+    // حصر اشتراكات عدد الملفات — الملفات الجديدة فقط تُحتسب،
+    // وإعادة حفظ رمز محفوظ مسبقاً مسموحة دائماً
+    if (fileQuotaExceeded(accessKey, leaveNumber)) {
+      return NextResponse.json(
+        { success: false, message: QUOTA_MESSAGE },
+        { status: 403 },
+      );
+    }
+
     const dayCount = calculateDays(
       filled.admission_date_gregorian,
       filled.discharge_date_gregorian,
@@ -154,6 +170,7 @@ export async function POST(req: NextRequest) {
           device_id: deviceId,
           ...extraDemoFields,
         });
+        await registerIssuedFile(accessKey, leaveNumber);
         return NextResponse.json({
           success: true,
           message: "[وضع العرض] تم حفظ الإجازة في Vercel Blob storage.",
@@ -210,6 +227,7 @@ export async function POST(req: NextRequest) {
           device_id: deviceId,
           ...extraDemoFields,
         });
+        await registerIssuedFile(accessKey, leaveNumber);
         return NextResponse.json({
           success: true,
           message: "[وضع احتياطي] تم حفظ الإجازة في Vercel Blob storage (قاعدة البيانات غير مربوطة).",
@@ -391,6 +409,8 @@ export async function POST(req: NextRequest) {
       `;
       recordId = ins.rows[0].id as number;
     }
+
+    await registerIssuedFile(accessKey, leaveNumber);
 
     return NextResponse.json({
       success: true,

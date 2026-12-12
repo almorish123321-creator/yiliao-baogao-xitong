@@ -21,7 +21,7 @@ import {
   type NativeReportInput,
 } from "@/lib/native-report";
 import { buildServerNativeReport } from "@/lib/native-report-server";
-import { hasValidAccessKey } from "@/lib/access-server";
+import { getValidAccessKey, fileQuotaExceeded, QUOTA_MESSAGE } from "@/lib/access-server";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -51,7 +51,8 @@ async function getBrowser(): Promise<import("puppeteer-core").Browser> {
 }
 
 export async function POST(req: NextRequest) {
-  if (!(await hasValidAccessKey(req))) {
+  const accessKey = await getValidAccessKey(req);
+  if (!accessKey) {
     return NextResponse.json(
       { success: false, message: "غير مصرح — الموقع يتطلب كلمة سر" },
       { status: 401 },
@@ -76,6 +77,14 @@ export async function POST(req: NextRequest) {
             body.issue_date || new Date().toISOString().slice(0, 10),
             body.hospital_type === "private" ? "private" : "public",
           );
+
+    // حصر اشتراكات عدد الملفات — رمز محفوظ مسبقاً يُعاد بدون احتساب
+    if (fileQuotaExceeded(accessKey, leaveId)) {
+      return NextResponse.json(
+        { success: false, message: QUOTA_MESSAGE },
+        { status: 403 },
+      );
+    }
 
     // باركود QR — نفس توليد مسار الطباعة
     const includeQR = body.include_qr !== false;

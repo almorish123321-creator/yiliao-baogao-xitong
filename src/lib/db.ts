@@ -275,10 +275,14 @@ export interface AccessKeyRecord {
   password_hash: string; // SHA-256 hex — لا تُخزَّن الكلمة صريحة أبداً
   password_mask: string; // أول حرفين للتعريف في جدول الأدمن
   label: string; // وصف اختياري من الأدمن (اسم المستخدم مثلاً)
-  duration_months: number; // 1 | 2 | 3
+  kind?: "time" | "files"; // نوع الاشتراك — السجلات القديمة (بلا حقل) زمنية
+  duration_months: number; // للاشتراك الزمني: 1|2|3 — واشتراك الملفات: 0
+  max_files?: number | null; // لاشتراك الملفات: 5 أو 10
+  used_files?: number; // عدد الملفات الفريدة الصادرة فعلاً (إعادة الطباعة لا تُحتسب)
+  issued_ids?: string[]; // رموز الملفات الصادرة — إعادة طباعة رمز محفوظ مسموحة دائماً
   device_id: string | null; // يُربط بأول جهاز يدخل به — جهاز واحد فقط
   activated_at: string | null; // أول دخول ناجح
-  expires_at: string | null; // تُحسب عند أول تفعيل (activated_at + المدة)
+  expires_at: string | null; // الزمني: تُحسب عند أول تفعيل — الملفات: بلا انتهاء زمني
   revoked: boolean; // إلغاء يدوي من الأدمن
   created_at: string;
 }

@@ -7,7 +7,7 @@
  * الحماية: كلمة مرور الأدمن (ADMIN_PASSWORD) → كوكي httpOnly أسبوع.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 interface DeviceRow {
   device: string;
@@ -36,7 +36,11 @@ interface KeyRow {
   id: string;
   mask: string;
   label: string;
+  kind: "time" | "files";
   duration_months: number;
+  max_files: number | null;
+  used_files: number;
+  remaining_files: number | null;
   device: string | null;
   activated_at: string | null;
   expires_at: string | null;
@@ -54,6 +58,7 @@ const TYPE_LABELS: Record<string, string> = {
 const KEY_STATUS_LABELS: Record<string, { text: string; cls: string }> = {
   pending: { text: "لم تُفعّل بعد", cls: "bg-amber-100 text-amber-700" },
   active: { text: "نشطة", cls: "bg-emerald-100 text-emerald-700" },
+  exhausted: { text: "اكتملت الحصة", cls: "bg-orange-100 text-orange-700" },
   expired: { text: "منتهية", cls: "bg-gray-100 text-gray-500" },
   revoked: { text: "ملغاة", cls: "bg-red-100 text-red-600" },
 };
@@ -80,11 +85,14 @@ export default function AdminPage() {
 
   // ===== كلمات سر المستخدمين =====
   const [keys, setKeys] = useState<KeyRow[]>([]);
+  const [keyKind, setKeyKind] = useState<"time" | "files">("time");
   const [keyDuration, setKeyDuration] = useState(1);
+  const [keyFiles, setKeyFiles] = useState(5);
   const [keyLabel, setKeyLabel] = useState("");
   const [issuedPassword, setIssuedPassword] = useState("");
   const [keyBusy, setKeyBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [renewId, setRenewId] = useState<string | null>(null);
 
   const loadStats = useCallback(async (): Promise<boolean> => {
     try {
@@ -133,7 +141,12 @@ export default function AdminPage() {
       const res = await fetch("/api/admin/keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ duration_months: keyDuration, label: keyLabel }),
+        body: JSON.stringify({
+          kind: keyKind,
+          duration_months: keyKind === "time" ? keyDuration : 0,
+          max_files: keyKind === "files" ? keyFiles : null,
+          label: keyLabel,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.success) {
@@ -162,6 +175,21 @@ export default function AdminPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
+      await loadKeys();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // تجديد الاشتراك: زمني → أشهر إضافية، ملفات → إضافة حصة
+  const renewKey = async (id: string, months?: number, files?: number) => {
+    try {
+      await fetch("/api/admin/keys/renew", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, months, files }),
+      });
+      setRenewId(null);
       await loadKeys();
     } catch {
       /* ignore */
@@ -413,17 +441,42 @@ export default function AdminPage() {
           {/* نموذج الإصدار */}
           <div className="px-5 py-4 flex flex-wrap items-end gap-3 border-b border-gray-100">
             <div>
-              <label className="block text-xs text-gray-500 mb-1">المدة</label>
+              <label className="block text-xs text-gray-500 mb-1">نوع الاشتراك</label>
               <select
-                value={keyDuration}
-                onChange={(e) => setKeyDuration(Number(e.target.value))}
+                value={keyKind}
+                onChange={(e) => setKeyKind(e.target.value as "time" | "files")}
                 className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
               >
-                <option value={1}>شهر واحد</option>
-                <option value={2}>شهرين</option>
-                <option value={3}>ثلاثة أشهر</option>
+                <option value="time">زمني (شهور)</option>
+                <option value="files">عدد ملفات</option>
               </select>
             </div>
+            {keyKind === "time" ? (
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">المدة</label>
+                <select
+                  value={keyDuration}
+                  onChange={(e) => setKeyDuration(Number(e.target.value))}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
+                >
+                  <option value={1}>شهر واحد — 100 ريال</option>
+                  <option value={2}>شهرين — 150 ريال</option>
+                  <option value={3}>ثلاثة أشهر — 200 ريال</option>
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">عدد الملفات</label>
+                <select
+                  value={keyFiles}
+                  onChange={(e) => setKeyFiles(Number(e.target.value))}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
+                >
+                  <option value={5}>5 ملفات — 20 ريال</option>
+                  <option value={10}>10 ملفات — 35 ريال</option>
+                </select>
+              </div>
+            )}
             <div className="flex-1 min-w-[180px]">
               <label className="block text-xs text-gray-500 mb-1">وصف (اختياري — اسم المستخدم مثلاً)</label>
               <input
@@ -479,35 +532,108 @@ export default function AdminPage() {
               <tbody>
                 {keys.map((k) => {
                   const st = KEY_STATUS_LABELS[k.status] || KEY_STATUS_LABELS.expired;
+                  const isFiles = k.kind === "files";
                   return (
-                    <tr key={k.id} className="border-t border-gray-100">
-                      <td className="px-5 py-3 font-mono text-gray-800">{k.mask}</td>
-                      <td className="px-5 py-3 text-gray-700">{k.label || "—"}</td>
-                      <td className="px-5 py-3 text-gray-600">
-                        {k.duration_months === 1 ? "شهر" : k.duration_months === 2 ? "شهرين" : "ثلاثة أشهر"}
-                      </td>
-                      <td className="px-5 py-3">
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${st.cls}`}>
-                          {st.text}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 font-mono text-gray-600" title="أول جهاز استخدم الكلمة">
-                        {k.device || "—"}
-                      </td>
-                      <td className="px-5 py-3 text-gray-600">
-                        {k.expires_at ? fmt(k.expires_at) : "عند التفعيل"}
-                      </td>
-                      <td className="px-5 py-3">
-                        {k.status !== "revoked" && (
-                          <button
-                            onClick={() => revokeKey(k.id)}
-                            className="rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-medium px-3 py-1.5"
-                          >
-                            إلغاء
-                          </button>
-                        )}
-                      </td>
-                    </tr>
+                    <Fragment key={k.id}>
+                      <tr className="border-t border-gray-100">
+                        <td className="px-5 py-3 font-mono text-gray-800">{k.mask}</td>
+                        <td className="px-5 py-3 text-gray-700">{k.label || "—"}</td>
+                        <td className="px-5 py-3 text-gray-600">
+                          {isFiles
+                            ? `${k.max_files} ملفات`
+                            : k.duration_months === 1
+                              ? "شهر"
+                              : k.duration_months === 2
+                                ? "شهرين"
+                                : "ثلاثة أشهر"}
+                        </td>
+                        <td className="px-5 py-3">
+                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${st.cls}`}>
+                            {st.text}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 font-mono text-gray-600" title="أول جهاز استخدم الكلمة">
+                          {k.device || "—"}
+                        </td>
+                        <td className="px-5 py-3 text-gray-600">
+                          {isFiles
+                            ? `متبقي ${k.remaining_files ?? 0} ملف`
+                            : k.expires_at
+                              ? fmt(k.expires_at)
+                              : "عند التفعيل"}
+                        </td>
+                        <td className="px-5 py-3">
+                          {k.status !== "revoked" && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => setRenewId(renewId === k.id ? null : k.id)}
+                                className="rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-xs font-medium px-3 py-1.5"
+                              >
+                                تجديد
+                              </button>
+                              <button
+                                onClick={() => revokeKey(k.id)}
+                                className="rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-medium px-3 py-1.5"
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                      {renewId === k.id && k.status !== "revoked" && (
+                        <tr className="border-t border-gray-100 bg-emerald-50/60">
+                          <td colSpan={7} className="px-5 py-3">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs text-gray-600 font-medium">خيارات التجديد:</span>
+                              {isFiles ? (
+                                <>
+                                  <button
+                                    onClick={() => renewKey(k.id, undefined, 5)}
+                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5"
+                                  >
+                                    +5 ملفات (20 ريال)
+                                  </button>
+                                  <button
+                                    onClick={() => renewKey(k.id, undefined, 10)}
+                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5"
+                                  >
+                                    +10 ملفات (35 ريال)
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    onClick={() => renewKey(k.id, 1)}
+                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5"
+                                  >
+                                    +شهر (100 ريال)
+                                  </button>
+                                  <button
+                                    onClick={() => renewKey(k.id, 2)}
+                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5"
+                                  >
+                                    +شهرين (150 ريال)
+                                  </button>
+                                  <button
+                                    onClick={() => renewKey(k.id, 3)}
+                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5"
+                                  >
+                                    +3 أشهر (200 ريال)
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                onClick={() => setRenewId(null)}
+                                className="rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 text-xs font-medium px-3 py-1.5"
+                              >
+                                إغلاق
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
                 {!keys.length && (

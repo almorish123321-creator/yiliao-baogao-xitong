@@ -33,6 +33,7 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(true);
+  const [showPrices, setShowPrices] = useState(false);
 
   // لو الجلسة قائمة أصلاً — انتقل مباشرة للوحة
   useEffect(() => {
@@ -104,8 +105,33 @@ function LoginForm() {
           {busy ? "جارٍ التحقق…" : "دخول"}
         </button>
 
+        {/* زر أسعار الاشتراكات */}
+        <button
+          type="button"
+          onClick={() => setShowPrices(!showPrices)}
+          className="w-full mt-4 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold py-2.5 transition-colors"
+        >
+          {showPrices ? "إخفاء الأسعار" : "معلومات وأسعار الاشتراكات"}
+        </button>
+        {showPrices && (
+          <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+            <p className="font-bold text-gray-900 mb-2">أسعار الاشتراكات</p>
+            <ul className="space-y-1.5">
+              <li className="flex justify-between"><span>الاشتراك الشهري</span><span className="font-semibold text-gray-900">100 ريال</span></li>
+              <li className="flex justify-between"><span>اشتراك شهرين</span><span className="font-semibold text-gray-900">150 ريال</span></li>
+              <li className="flex justify-between"><span>اشتراك ثلاثة أشهر</span><span className="font-semibold text-gray-900">200 ريال</span></li>
+              <li className="flex justify-between border-t border-gray-200 pt-1.5"><span>اشتراك 5 ملفات</span><span className="font-semibold text-gray-900">20 ريال</span></li>
+              <li className="flex justify-between"><span>اشتراك 10 ملفات</span><span className="font-semibold text-gray-900">35 ريال</span></li>
+            </ul>
+            <p className="text-xs text-gray-400 mt-3 leading-5">
+              اشتراكات الملفات بلا مدة زمنية — تُستهلك بعدد الملفات الصادرة،
+              وإعادة طباعة ملف محفوظ لا تُحتسب.
+            </p>
+          </div>
+        )}
+
         {/* زر الواتساب — لمن لا يملك كلمة سر (استخدام الرابط لأول مرة) */}
-        <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-center">
+        <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-center">
           <p className="text-sm text-gray-700 leading-5 mb-2">
             لتفعيل الاشتراك والحصول على كلمة السر — الرجاء التواصل معنا
           </p>
@@ -113,7 +139,8 @@ function LoginForm() {
             href="https://wa.me/967738473371"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-white font-semibold px-5 py-2.5 transition-colors"
+            style={{ color: "#075E54", backgroundColor: "#25D366" }}
+            className="inline-flex items-center justify-center gap-2 rounded-lg hover:opacity-90 font-bold px-5 py-2.5 transition-colors"
           >
             <svg
               viewBox="0 0 24 24"

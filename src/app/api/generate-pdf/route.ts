@@ -20,7 +20,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { generateSickLeavePDF, type PatientData, type HospitalData } from "@/lib/pdf-generator";
 import { calculateDays, generateLeaveId, normalizeDateToDDMMYYYY, toISODate } from "@/lib/parser";
 import { DEFAULTS, type LeaveFormData } from "@/lib/leave-form";
-import { hasValidAccessKey } from "@/lib/access-server";
+import { getValidAccessKey, fileQuotaExceeded, QUOTA_MESSAGE } from "@/lib/access-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -115,7 +115,8 @@ export function buildApiPayload(data: LeaveFormData): ApiPayload {
 }
 
 export async function POST(req: NextRequest) {
-  if (!(await hasValidAccessKey(req))) {
+  const accessKey = await getValidAccessKey(req);
+  if (!accessKey) {
     return NextResponse.json(
       { success: false, message: "غير مصرح — الموقع يتطلب كلمة سر" },
       { status: 401 },
@@ -123,6 +124,13 @@ export async function POST(req: NextRequest) {
   }
   try {
     const body = (await req.json()) as LeaveFormData;
+    // حصر اشتراكات عدد الملفات — رمز محفوظ مسبقاً يُعاد بدون احتساب
+    if (fileQuotaExceeded(accessKey, String(body?.leave_id || ""))) {
+      return NextResponse.json(
+        { success: false, message: QUOTA_MESSAGE },
+        { status: 403 },
+      );
+    }
     const payload = buildApiPayload(body);
 
     // Decode uploaded hospital logo (base64 data URL) into a temp file
